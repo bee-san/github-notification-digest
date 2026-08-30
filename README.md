@@ -61,9 +61,10 @@ Checked: 2026-08-30 08:00 UTC
 1. Gets the current token from `gh auth token`.
 2. Fetches every unread GitHub notification page.
 3. Keeps `Issue` and `PullRequest` subjects.
-4. Sorts them newest-first and reports at most 12 by default.
-5. Builds the complete digest.
-6. Marks **only the reported threads** as read.
+4. Optionally filters out stale matching threads by age while leaving them unread.
+5. Sorts remaining matches newest-first and reports at most 12 by default.
+6. Builds the complete digest.
+7. Marks **only the reported threads** as read.
 
 If mark-as-read fails, the digest is still printed with a warning and the process exits non-zero.
 
@@ -72,15 +73,19 @@ Other notification types, plus issue/PR threads beyond the current cap, remain u
 ## Options
 
 ```text
---dry-run          Print without marking threads read
---max-items N      Maximum threads to report and mark read (default: 12)
+--dry-run             Print without marking threads read
+--max-items N         Maximum threads to report and mark read (default: 12)
+--max-age-days N      Ignore older matching threads while leaving them unread
 ```
 
-You can also set the default with:
+You can also set defaults with:
 
 ```bash
 export GITHUB_DIGEST_MAX_ITEMS=20
+export GITHUB_DIGEST_MAX_AGE_DAYS=7
 ```
+
+There is no age filter unless the option or environment variable is supplied. A seven-day window is useful when re-enabling a digest after a long pause.
 
 ## Scheduling
 

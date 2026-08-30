@@ -13,7 +13,7 @@ import json
 import os
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
@@ -117,9 +117,22 @@ def repo_name(notification: dict[str, Any]) -> str:
     return repo.get("full_name") or repo.get("name") or "unknown/repo"
 
 
-def format_digest(items: list[dict[str, Any]], total_matching: int | None = None) -> str:
+def format_digest(
+    items: list[dict[str, Any]],
+    total_matching: int | None = None,
+    older_omitted: int = 0,
+    max_age_days: int | None = None,
+) -> str:
     now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     lines = ["## New GitHub issue/PR notifications", "", f"Checked: {now}", ""]
+    if older_omitted and max_age_days:
+        lines.extend(
+            [
+                f"Ignored {older_omitted} matching unread threads older than {max_age_days} days.",
+                "They remain unread in GitHub.",
+                "",
+            ]
+        )
     if total_matching is not None and total_matching > len(items):
         lines.extend(
             [
@@ -153,8 +166,34 @@ def positive_int(value: str) -> int:
     return parsed
 
 
+def limit_to_recent(
+    items: list[dict[str, Any]],
+    max_age_days: int | None,
+    now: datetime | None = None,
+) -> tuple[list[dict[str, Any]], int]:
+    if max_age_days is None:
+        return items, 0
+    cutoff = (now or datetime.now(timezone.utc)) - timedelta(days=max_age_days)
+    recent: list[dict[str, Any]] = []
+    older = 0
+    for item in items:
+        raw = str(item.get("updated_at") or "")
+        try:
+            updated = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            if updated.tzinfo is None:
+                updated = updated.replace(tzinfo=timezone.utc)
+        except ValueError:
+            updated = None
+        if updated is not None and updated < cutoff:
+            older += 1
+        else:
+            recent.append(item)
+    return recent, older
+
+
 def parse_args(argv: list[str]) -> argparse.Namespace:
     env_default = os.environ.get("GITHUB_DIGEST_MAX_ITEMS", str(DEFAULT_MAX_ITEMS))
+    env_age = os.environ.get("GITHUB_DIGEST_MAX_AGE_DAYS")
     parser = argparse.ArgumentParser(description="Digest unread GitHub issue and pull-request notifications")
     parser.add_argument("--dry-run", action="store_true", help="print without marking threads read")
     parser.add_argument(
@@ -162,6 +201,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         type=positive_int,
         default=positive_int(env_default),
         help=f"maximum threads to report and mark read (default: {DEFAULT_MAX_ITEMS})",
+    )
+    parser.add_argument(
+        "--max-age-days",
+        type=positive_int,
+        default=positive_int(env_age) if env_age else None,
+        help="ignore matching notifications older than this many days while leaving them unread",
     )
     return parser.parse_args(argv)
 
@@ -182,12 +227,18 @@ def main() -> int:
         if (notification.get("subject") or {}).get("type") in ISSUE_PR_TYPES
     ]
 
+    matching, older_omitted = limit_to_recent(matching, args.max_age_days)
     if not matching:
         return 0
 
     matching.sort(key=lambda item: str(item.get("updated_at") or ""), reverse=True)
     selected = matching[: args.max_items]
-    digest = format_digest(selected, total_matching=len(matching))
+    digest = format_digest(
+        selected,
+        total_matching=len(matching),
+        older_omitted=older_omitted,
+        max_age_days=args.max_age_days,
+    )
 
     if args.dry_run:
         print(digest.rstrip())

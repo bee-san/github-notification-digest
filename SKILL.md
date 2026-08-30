@@ -41,7 +41,7 @@ python3 github_notification_digest.py --dry-run
 python3 github_notification_digest.py
 ```
 
-Default cap: 12 newest matching unread threads. Override with `--max-items N` or `GITHUB_DIGEST_MAX_ITEMS`.
+Default cap: 12 newest matching unread threads. Override with `--max-items N` or `GITHUB_DIGEST_MAX_ITEMS`. There is no default age filter; use `--max-age-days N` or `GITHUB_DIGEST_MAX_AGE_DAYS` when stale backlog should stay unread but out of the scheduled digest.
 
 ## Mark-Read Contract
 
